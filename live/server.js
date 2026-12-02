@@ -366,12 +366,24 @@ const ALLOWED_EVENTS = new Set([
   "hino",
   "coral",
   "louvor",
+  // Cartaz no canto do Projetor e da TV: URL da arte na Liturgia, ou "" para tirar
+  "cartaz",
 ]);
+
+// Só a arte de um cartaz cadastrado na Liturgia de CULTOS_URL (".../cartazes/12/imagem"), nunca outro
+// endereço. Fora do modo enforce o schema só avisa; o cartaz é recusado sempre.
+const RE_CARTAZ = /^(?:https?:\/\/[^\s"'<>]+)?\/cartazes\/\d+\/imagem$/;
+const ORIGEM_LITURGIA = (() => { try { return new URL(process.env.CULTOS_URL || "").origin; } catch (_) { return ""; } })();
+const cartazValido = (url) => url === "" || (typeof url === "string" && url.length <= 500 && RE_CARTAZ.test(url) &&
+  Boolean(ORIGEM_LITURGIA) && /^https?:/.test(url) && new URL(url).origin === ORIGEM_LITURGIA);
+// Cartaz no ar por canal: Painel, Projetor e TV abertos depois recebem o estado ao conectar
+const cartazNoAr = new Map();
 
 function validatePayload(funcao, args) {
   if (funcao === "fecharJanela" || funcao === "fecharBiblia") {
     return args === undefined || args === false || args === null;
   }
+  if (funcao === "cartaz") return cartazValido(args);
   if (funcao === "Alerta" || funcao === "obsSceneChanged") {
     return typeof args === "string";
   }
@@ -384,6 +396,7 @@ function validatePayload(funcao, args) {
 }
 
 io.on("connection", (socket) => {
+  cartazNoAr.forEach((url, canal) => { if (url) socket.emit(canal, "cartaz", url); });
   const ip = socket.handshake.address;
   console.log(`⚡ Nova Conexão no Painel Node/IO: ${socket.id} ip=${ip}`);
 
@@ -402,9 +415,10 @@ io.on("connection", (socket) => {
       const ok = validatePayload(funcao, args);
       if (!ok) {
         console.warn(`[socket][schema] payload invalido — funcao=${funcao} ip=${ip}`);
-        if (SOCKET_SCHEMA_MODE === "enforce") return;
+        if (SOCKET_SCHEMA_MODE === "enforce" || funcao === "cartaz") return;
         // warn-only: deixa passar mas marca log
       }
+      if (funcao === "cartaz") cartazNoAr.set(String(empresa), args);
       io.emit(empresa, funcao, args);
     } catch (err) {
       console.error(`[socket][error] handler falhou — funcao=${funcao} ip=${ip} err=${err && err.message}`);

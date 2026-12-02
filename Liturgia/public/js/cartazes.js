@@ -47,6 +47,7 @@ function abrirCartazes() {
     const $ini = $corpo.find('#cartazInicio'), $fim = $corpo.find('#cartazFim');
     const $previa = $corpo.find('.cartaz-previa'), $aviso = $corpo.find('.cartaz-aviso');
     let urlPrevia = null;
+    let arteValida = false; // a arte escolhida abriu no navegador (arquivo corrompido não passa)
 
     const desenharLista = () => $.getJSON('/cartazes').done(r => {
         const $lista = $corpo.find('.cartazes-lista').empty();
@@ -72,6 +73,7 @@ function abrirCartazes() {
     $arquivo.on('change', function () {
         const f = this.files[0];
         $aviso.text('').removeClass('text-danger');
+        arteValida = false;
         if (urlPrevia) URL.revokeObjectURL(urlPrevia);
         urlPrevia = null;
         $previa.html('<i class="fas fa-image"></i>');
@@ -81,10 +83,17 @@ function abrirCartazes() {
             this.value = '';
             return;
         }
+        const escolha = f; // só a prévia do arquivo escolhido agora vale para o envio
         if (!$titulo.val().trim()) $titulo.val(f.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').trim());
         urlPrevia = URL.createObjectURL(f);
         const img = new Image();
+        img.onerror = () => {
+            if ($arquivo[0].files[0] !== escolha) return;
+            $aviso.text('Não consegui abrir esta arte. Exporte de novo em JPG ou PNG e tente outra vez.').addClass('text-danger');
+        };
         img.onload = () => {
+            if ($arquivo[0].files[0] !== escolha) return;
+            arteValida = true;
             $previa.empty().append(img);
             const p = img.naturalWidth / img.naturalHeight;
             if (Math.abs(p - CARTAZ_PROPORCAO) > 0.03) {
@@ -98,6 +107,7 @@ function abrirCartazes() {
     $corpo.find('.cartaz-novo').on('submit', function (e) {
         e.preventDefault();
         if (!this.reportValidity()) return;
+        if (!arteValida) { $aviso.text('Escolha uma arte que abra normalmente (JPG, PNG ou WebP).').addClass('text-danger'); return; }
         const f = $arquivo[0].files[0];
         const $btn = $(this).find('[type=submit]').prop('disabled', true);
         const q = new URLSearchParams({ titulo: $titulo.val(), inicio: $ini.val(), fim: $fim.val() });
@@ -107,7 +117,9 @@ function abrirCartazes() {
                 if (!ok) { bootbox.alert(j.error || 'Não consegui adicionar o cartaz.'); return; }
                 mostrarToast(`<i class="fas fa-image"></i>&nbsp;${escHtml(j.titulo)}: ${j.vigente ? 'já está na espera' : 'agendado para ' + dataBR(j.inicio)}`);
                 this.reset();
+                arteValida = false;
                 $ini.val(hoje);
+                $fim.attr('min', hoje);
                 $previa.html('<i class="fas fa-image"></i>');
                 $aviso.text('');
                 desenharLista();

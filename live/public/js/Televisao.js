@@ -61,5 +61,7 @@ inicializarTela({
     // Verso que quebra não deixa palavra sozinha embaixo (mesma regra do Projetor).
     aoRenderizar: (tipo, conteudo, elementoAlvo) => versosEmBlocos(elementoAlvo),
     integracaoOBS: false,
+    // Cartaz escolhido no Painel, no canto superior direito (João, 02/12/2026)
+    mostraCartaz: true,
     aoIniciar: sincronizarHora
 });

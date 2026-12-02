@@ -30,12 +30,23 @@ function garantirTabela(db) {
   )`);
 }
 
-/** Tipo pela assinatura do arquivo, não pelo cabeçalho que o navegador mandou */
+/**
+ * Tipo pela assinatura do arquivo, não pelo cabeçalho que o navegador mandou. Confere também o fim
+ * do arquivo (JPEG termina em FFD9, PNG no bloco IEND, WebP tem o tamanho do RIFF), para recusar
+ * arte truncada no envio. Não decodifica a imagem inteira: o formulário confere isso no navegador.
+ */
 function tipoDaImagem(buf) {
   if (!Buffer.isBuffer(buf) || buf.length < 12) return null;
-  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return "image/jpeg";
-  if (buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return "image/png";
-  if (buf.toString("ascii", 0, 4) === "RIFF" && buf.toString("ascii", 8, 12) === "WEBP") return "image/webp";
+  const fim = buf.subarray(Math.max(0, buf.length - 2048));
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
+    return fim.includes(Buffer.from([0xff, 0xd9])) ? "image/jpeg" : null;
+  }
+  if (buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) {
+    return fim.includes(Buffer.from("IEND")) ? "image/png" : null;
+  }
+  if (buf.toString("ascii", 0, 4) === "RIFF" && buf.toString("ascii", 8, 12) === "WEBP") {
+    return buf.readUInt32LE(4) + 8 <= buf.length ? "image/webp" : null;
+  }
   return null;
 }
 

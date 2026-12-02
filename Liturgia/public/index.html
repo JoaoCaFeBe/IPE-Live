@@ -36,7 +36,7 @@
                 </a>
             </li>
             <li class="nav-item" id="itemCartazes">
-                <a class="nav-link" onclick="abrirCartazes()" title="Cartazes que se alternam na tela de espera da transmissão">
+                <a class="nav-link" href="#" role="button" onclick="abrirCartazes(); return false;" onkeydown="if (event.key === ' ') { event.preventDefault(); abrirCartazes(); }" title="Cartazes que se alternam na tela de espera da transmissão">
                     <i class="fa-solid fa-images"></i>&nbsp;Cartazes
                 </a>
             </li>

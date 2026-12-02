@@ -69,5 +69,7 @@ inicializarTela({
     // Tela parada fica preta; o conteúdo surge e some devagar (João, 19/10/2026).
     fadeEntrada: 450,
     fadeSaida: 450,
+    // Cartaz escolhido no Painel, no canto superior direito (João, 02/12/2026)
+    mostraCartaz: true,
     integracaoOBS: false
 });

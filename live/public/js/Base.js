@@ -280,8 +280,8 @@ function _fecharJanela() {
     if (typeof telaCfg.aoLimpar === 'function') return telaCfg.aoLimpar();
     $('body>*').stop(true, true);
     $('body>*>*').stop(true, true);
-    $('body>*:not(.recado):visible').fadeOut(telaCfg.fadeSaida || 200, function () {
-        $('body>*:not(.recado):visible>*').html('');
+    $('body>*:not(.recado):not(.cartaz-tela):visible').fadeOut(telaCfg.fadeSaida || 200, function () {
+        $('body>*:not(.recado):not(.cartaz-tela):visible>*').html('');
     });
 }
 
@@ -319,7 +319,36 @@ function _alerta(args) {
     _recadoTimer = setTimeout(() => recado.classList.remove('visivel'), DURACAO_RECADO);
 }
 
+// Cartaz do Painel (pedido do João, 02/12/2026): a arte escolhida fica no canto superior direito,
+// por cima do que estiver na tela, até o Painel tirar (o mesmo cartaz de novo, ou Limpar).
+// Só aceita a arte de um cartaz da Liturgia; a imagem entra como src, nunca como HTML.
+const RE_CARTAZ_TELA = /^(?:https?:\/\/[^\s"'<>]+)?\/cartazes\/\d+\/imagem$/;
+
+function _cartaz(url) {
+    let camada = document.querySelector('body>.cartaz-tela');
+    if (!camada) {
+        camada = document.createElement('div');
+        camada.className = 'cartaz-tela';
+        camada.setAttribute('aria-hidden', 'true');
+        camada.append(document.createElement('img'));
+        document.body.append(camada);
+    }
+    const img = camada.querySelector('img');
+    const novo = typeof url === 'string' && RE_CARTAZ_TELA.test(url) ? url : '';
+    // A arte pedida por último é a única que pode aparecer: carga antiga que chega depois não volta.
+    camada.dataset.pedido = novo;
+    if (!novo) { img.onload = null; camada.classList.remove('visivel'); return; }
+    const mostrar = () => { if (camada.dataset.pedido === novo) camada.classList.add('visivel'); };
+    if (img.getAttribute('src') === novo) return mostrar();
+    // Troca de um cartaz por outro: some, troca a arte e volta, sem piscar a arte antiga.
+    camada.classList.remove('visivel');
+    img.onload = mostrar;
+    img.src = novo;
+}
+
 function _processarEvento(eventName, args) {
+    // Cartaz é uma camada à parte: só o Projetor e a TV mostram; as outras telas ignoram.
+    if (eventName === "cartaz") return telaCfg.mostraCartaz ? _cartaz(args) : undefined;
     // Trocar a cena do OBS não altera mais o conteúdo das telas de exibição.
     if (eventName === "obsSceneChanged") return;
 
@@ -382,7 +411,7 @@ function processarConteudo(conteudo) {
             // Invalida uma troca pendente, preservando as quatro linhas sem piscar.
             geracaoExibicao++;
             $('body>*').stop(true, true);
-            $(`body>*:not(${tipo}):not(.recado)`).hide();
+            $(`body>*:not(${tipo}):not(.recado):not(.cartaz-tela)`).hide();
             $(`body>${tipo}`).show(); $(alvoAtual).stop(true, true).show();
             return;
         }
@@ -398,7 +427,7 @@ function processarConteudo(conteudo) {
             });
         }).then(() => {
             if (geracao !== geracaoExibicao) return;
-            $(`body>*:not(${tipo}):not(.recado)`).fadeOut(TRANSICAO, function () {
+            $(`body>*:not(${tipo}):not(.recado):not(.cartaz-tela)`).fadeOut(TRANSICAO, function () {
                 if (geracao !== geracaoExibicao) return;
                 // Sanitizacao (SEC-001): titulo e corpo vem via Socket.IO de cliente nao confiavel
                 $(`body>${tipo}>titulo`).html(sanitizar(conteudo.titulo));

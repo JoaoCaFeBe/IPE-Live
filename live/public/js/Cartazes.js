@@ -16,6 +16,9 @@
     const [a, b] = document.querySelectorAll('.cartaz');
     let frente = a, tras = b;
     let lista = [];          // URLs absolutas das artes vigentes
+    let cartazes = [];       // { src, inicio, fim }: sem conexão, a lista se refiltra pela data
+    let geracao = 0;         // troca de lista invalida cargas de imagem pendentes
+    const hoje = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Recife' }).format(new Date());
     let indice = -1;
     let relogio = null;
 
@@ -24,20 +27,29 @@
             const r = await fetch('api/cartazes', { cache: 'no-store' });
             if (!r.ok) throw new Error('HTTP ' + r.status);
             const dados = await r.json();
-            const nova = (dados.cartazes || []).map(c => new URL(c.imagem, r.url).href);
-            if (nova.join('|') !== lista.join('|')) {
-                lista = nova;
-                // Pré-carrega as artes para a troca não piscar
-                lista.forEach(src => { const i = new Image(); i.src = src; });
-                if (!lista.length) esconder();
-                else if (!relogio) proximo();
-            }
+            cartazes = (dados.cartazes || []).map(c => ({ src: new URL(c.imagem, r.url).href, inicio: c.inicio, fim: c.fim }));
         } catch (e) {
-            console.warn('[Cartazes] lista indisponível, mantendo a anterior:', e.message);
+            console.warn('[Cartazes] lista indisponível, mantendo a anterior dentro do período:', e.message);
         }
+        aplicar(vigentes());
+    }
+
+    const vigentes = () => cartazes.filter(c => !c.fim || (c.inicio <= hoje() && hoje() <= c.fim)).map(c => c.src);
+
+    function aplicar(nova) {
+        if (nova.join('|') === lista.join('|')) return;
+        lista = nova;
+        geracao++;
+        // O que está na tela e saiu da lista some já, sem esperar a próxima arte carregar
+        [frente, tras].forEach(img => { if (!lista.includes(img.src)) img.classList.remove('visivel'); });
+        // Pré-carrega as artes para a troca não piscar
+        lista.forEach(src => { const i = new Image(); i.src = src; });
+        if (!lista.length) esconder();
+        else { clearTimeout(relogio); relogio = null; indice = -1; proximo(); }
     }
 
     function esconder() {
+        frente.onload = tras.onload = null;
         clearTimeout(relogio);
         relogio = null;
         indice = -1;
@@ -59,12 +71,15 @@
             [frente, tras] = [tras, frente];
             if (lista.length > 1) relogio = setTimeout(proximo, TEMPO);
         };
-        tras.onload = mostrar;
-        tras.onerror = () => { relogio = setTimeout(proximo, 1000); };
+        const minha = geracao;
+        tras.onload = () => { if (minha === geracao) mostrar(); };
+        tras.onerror = () => { if (minha === geracao) relogio = setTimeout(proximo, 1000); };
         tras.src = src;
         if (tras.complete && tras.naturalWidth) { tras.onload = null; mostrar(); }
     }
 
     carregarLista();
     setInterval(carregarLista, RENOVAR);
+    // Virada do dia sem resposta da Liturgia: o período vale mesmo com a consulta pendente
+    setInterval(() => aplicar(vigentes()), 60 * 1000);
 })();

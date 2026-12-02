@@ -8,13 +8,17 @@ const Database = require('better-sqlite3');
 const C = require('../lib/cartazes');
 const { garantirSchema } = require('../lib/schema');
 
-const JPG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(60, 1)]);
-const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(60, 2)]);
+const JPG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(60, 1), Buffer.from([0xff, 0xd9])]);
+const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(60, 2), Buffer.from('IEND'), Buffer.alloc(4)]);
 
 test('tipo da imagem vem da assinatura do arquivo', () => {
     assert.equal(C.tipoDaImagem(JPG), 'image/jpeg');
     assert.equal(C.tipoDaImagem(PNG), 'image/png');
-    assert.equal(C.tipoDaImagem(Buffer.from('RIFF0000WEBPVP8 ')), 'image/webp');
+    const webp = Buffer.from('RIFF0000WEBPVP8 '); webp.writeUInt32LE(8, 4);
+    assert.equal(C.tipoDaImagem(webp), 'image/webp');
+    // Arte truncada (o envio caiu no meio) não passa
+    assert.equal(C.tipoDaImagem(JPG.subarray(0, 40)), null);
+    assert.equal(C.tipoDaImagem(PNG.subarray(0, 40)), null);
     assert.equal(C.tipoDaImagem(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg">')), null);
     assert.equal(C.tipoDaImagem(Buffer.alloc(3)), null);
 });

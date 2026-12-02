@@ -165,10 +165,63 @@ const mudaATela = (evento, args) =>
 const limparTexto = () => {
   tirarDoAr();
   enviar("fecharBiblia");
+  // Limpar tira também o cartaz do canto (Projetor e TV), mesmo que este Painel tenha sido aberto
+  // depois de o cartaz ir ao ar e não saiba qual está lá
+  cartazNoAr = "";
+  marcarCartaz("");
+  enviar("cartaz", "");
+};
+
+// Cartazes (João, 02/12/2026): as artes do dia cadastradas na Liturgia ("Cartazes"). Tocar manda a
+// arte ao Projetor e à TV, no canto superior direito, sem tirar a letra; tocar de novo tira.
+let cartazNoAr = ""; // último cartaz que este Painel viu ir ao ar ("" = nenhum)
+const marcarCartaz = (url) => {
+  cartazNoAr = url || "";
+  queryAll("#cartazes .cartaz-btn").forEach((btn) => {
+    const noAr = Boolean(url) && btn.dataset.url === url;
+    btn.classList.toggle("no-ar", noAr);
+    btn.setAttribute("aria-pressed", noAr ? "true" : "false");
+  });
+};
+const montarCartazes = () => {
+  fetch("api/cartazes", { cache: "no-store" })
+    .then((r) => (r.ok ? r.json().then((d) => ({ d, base: r.url })) : Promise.reject(new Error("HTTP " + r.status))))
+    .then(({ d, base }) => {
+      const lista = Array.isArray(d.cartazes) ? d.cartazes : [];
+      const urls = lista.map((c) => `${new URL(c.imagem, base).href}#${c.titulo}`).join("|");
+      // Lista igual à que já está na tela: nada a refazer (a renovação roda a cada 5 minutos)
+      if ($("#cartazes").length && $("#cartazes").attr("data-lista") === urls) return;
+      $("#cartazes").remove();
+      if (!lista.length) return;
+      const $grupo = $(`<div id="cartazes" class="grupo-cartazes">
+          <div class="grupo-rotulo">Cartazes · ${lista.length}</div>
+          <div class="cartazes-grade"></div>
+        </div>`);
+      lista.forEach((c) => {
+        const url = new URL(c.imagem, base).href;
+        const $btn = $('<button type="button" class="cartaz-btn" aria-pressed="false"><img alt=""><span class="cartaz-nome"></span><span class="cartaz-selo">Na tela</span></button>');
+        $btn.attr({ "data-url": url, title: `${c.titulo}: tocar mostra no canto do Projetor e da TV; tocar de novo tira` });
+        $btn.find("img").attr("src", url);
+        $btn.find(".cartaz-nome").text(c.titulo);
+        $btn.on("click", function () {
+          const tirar = this.classList.contains("no-ar");
+          marcarCartaz(tirar ? "" : url);
+          enviar("cartaz", tirar ? "" : url);
+          this.blur();
+        });
+        $grupo.find(".cartazes-grade").append($btn);
+      });
+      $grupo.attr("data-lista", urls);
+      $("#itens").append($grupo);
+      marcarCartaz(cartazNoAr);
+    })
+    .catch((e) => console.warn("[Painel] cartazes indisponíveis:", e.message));
 };
 
 socket.onAny((aplicativo, eventName, args) => {
   if (aplicativo === empresa) {
+    // Outro Painel (ou este) mudou o cartaz: a marca acompanha o que está no canto das telas
+    if (eventName === "cartaz") { marcarCartaz(typeof args === "string" ? args : ""); return; }
     if (!ehEcoProprio(eventName, args) && mudaATela(eventName, args)) tirarDoAr();
     if (painelOBS && eventName === "obsSceneChanged") {
       $("body>div:not(.form-check):not(.biblia):not(#itens)").hide();
@@ -491,6 +544,9 @@ const inicio = () => {
       });
     })
     .always(() => {
+      montarCartazes();
+      // Cartaz cadastrado, excluído ou vencido na Liturgia aparece sem recarregar o Painel
+      setInterval(montarCartazes, 5 * 60 * 1000);
       // Abrir um item fecha o anterior na mesma hora (acordeão e outros grupos). Esse fechamento
       // não mexe na tela: o item pode ter sido aberto só para ver a letra. Só fechar, sem abrir
       // outro, o item que está na tela limpa a tela; fechar um item só consultado não limpa.
