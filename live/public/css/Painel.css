@@ -281,3 +281,6 @@ label.proximo { outline: 3px dashed #ffc107; outline-offset: -3px; }
 .cartaz-selo { display: none; position: absolute; top: -.7rem; right: .5rem; padding: 0 .4rem; border-radius: .25rem; font-size: .75rem; background: #212529; color: #ffc107; border: 1px solid #ffc107; }
 .cartaz-btn.no-ar { background: #ffc107; border-color: #ffc107; color: #212529; }
 .cartaz-btn.no-ar .cartaz-selo { display: block; }
+/* Aviso cuja imagem não abriu: apagado e tracejado; tocar explica em vez de mandar às telas */
+.cartaz-btn.falhou { border-style: dashed; border-color: #dc3545; }
+.cartaz-btn.falhou img { opacity: .25; }

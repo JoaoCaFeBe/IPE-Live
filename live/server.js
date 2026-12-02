@@ -381,6 +381,7 @@ app.locals.LITURGIA_ORIGEM = ORIGEM_LITURGIA;
 const RE_AVISO = /^https?:\/\/[^\s"'<>]+\/avisos\/imagens\/\d+$/;
 const avisoValido = (a) => Boolean(a) && typeof a === "object" && a.tipo === "aviso" &&
   typeof a.titulo === "string" && a.titulo.length <= 200 && a.corpo === "" &&
+  (a.chave === undefined || (typeof a.chave === "string" && /^\d{1,3}-\d{1,3}$/.test(a.chave))) &&
   Array.isArray(a.imagens) && a.imagens.length === 1 &&
   a.imagens.every((u) => typeof u === "string" && u.length <= 500 && RE_AVISO.test(u) &&
     Boolean(ORIGEM_LITURGIA) && new URL(u).origin === ORIGEM_LITURGIA);
@@ -401,9 +402,25 @@ function validatePayload(funcao, args) {
   return true;
 }
 
+// Aviso que está nas telas, por canal (empresa): tela ou fonte do OBS que conecta ou recarrega
+// depois do toque no Painel recebe o aviso na hora. Sai com Limpar, fechar ou outro conteúdo.
+const avisoNoAr = new Map();
+const MAX_CANAIS_AVISO = 20;
+function lembrarAviso(empresa, funcao, args) {
+  if (typeof empresa !== "string" || empresa.length > 100) return;
+  if (funcao === "aviso") {
+    if (!avisoNoAr.has(empresa) && avisoNoAr.size >= MAX_CANAIS_AVISO) return;
+    avisoNoAr.set(empresa, args);
+  } else if (funcao === "fecharJanela" || funcao === "fecharBiblia" ||
+    (args && typeof args === "object" && "corpo" in args)) {
+    avisoNoAr.delete(empresa);
+  }
+}
+
 io.on("connection", (socket) => {
   const ip = socket.handshake.address;
   console.log(`⚡ Nova Conexão no Painel Node/IO: ${socket.id} ip=${ip}`);
+  avisoNoAr.forEach((args, empresa) => socket.emit(empresa, "aviso", args));
 
   socket.on("disconnect", (reason) => {
     console.log(`👋 Conexão encerrada: ${socket.id} ip=${ip} reason=${reason}`);
@@ -423,6 +440,7 @@ io.on("connection", (socket) => {
         if (SOCKET_SCHEMA_MODE === "enforce" || funcao === "aviso") return;
         // warn-only: deixa passar mas marca log
       }
+      lembrarAviso(empresa, funcao, args);
       io.emit(empresa, funcao, args);
     } catch (err) {
       console.error(`[socket][error] handler falhou — funcao=${funcao} ip=${ip} err=${err && err.message}`);

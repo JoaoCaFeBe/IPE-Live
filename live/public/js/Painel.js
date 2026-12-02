@@ -174,32 +174,43 @@ const limparTexto = () => {
 // cartazes ficavam. Tocar mostra a imagem inteira no Projetor, na TV e na página /Avisos do OBS;
 // tocar de novo tira. Sem temporizador: o temporizador é dos cartazes da espera (tela /Cartazes),
 // que não aparecem no Painel. Amarelo e "Na tela" só no aviso que está nas telas.
-let avisoNoAr = { url: "", titulo: "" };
+// Cada cartão tem chave própria ("aviso-imagem", posições na liturgia): a mesma arte em dois
+// avisos são dois cartões, e só o tocado fica marcado (todos os Painéis montam as mesmas chaves).
+let avisoNoAr = { chave: "", titulo: "" };
 const urlImagemAviso = (id) => (liturgiaOrigem && Number(id) > 0 ? `${liturgiaOrigem}/avisos/imagens/${Number(id)}` : "");
-const marcarAviso = (url, titulo = "") => {
-  avisoNoAr = { url: url || "", titulo: url ? titulo : "" };
-  queryAll("#avisos .cartaz-btn").forEach((btn) => {
-    const noAr = Boolean(url) && btn.dataset.url === url;
+const cartoesAviso = () => Array.from(queryAll("#avisos .cartaz-btn"));
+const marcarAviso = (chave, titulo = "") => {
+  avisoNoAr = { chave: chave || "", titulo: chave ? titulo : "" };
+  cartoesAviso().forEach((btn) => {
+    const noAr = Boolean(chave) && btn.dataset.chave === chave;
     btn.classList.toggle("no-ar", noAr);
     btn.setAttribute("aria-pressed", noAr ? "true" : "false");
     if (noAr && !avisoNoAr.titulo) avisoNoAr.titulo = btn.dataset.titulo;
   });
   if (typeof atualizarBarra === "function") atualizarBarra();
 };
+// Aviso recebido: pela chave; sem chave, o primeiro cartão com a mesma imagem
+const chaveDoAviso = (args) => {
+  if (typeof args?.chave === "string" && args.chave) return args.chave;
+  const url = Array.isArray(args?.imagens) ? args.imagens[0] : "";
+  const btn = url && cartoesAviso().find((b) => b.dataset.url === url);
+  return btn ? btn.dataset.chave : "";
+};
 const montarAvisos = (itens) => {
-  const cartoes = itens.flatMap((item) => {
-    const urls = (Array.isArray(item.imagens) ? item.imagens : []).map(urlImagemAviso).filter(Boolean);
-    return urls.map((url, i) => ({ url, titulo: urls.length > 1 ? `${item.titulo} · ${i + 1}` : item.titulo }));
+  const cartoes = itens.flatMap((item, n) => {
+    const urls = (Array.isArray(item.imagens) ? item.imagens : []).map(urlImagemAviso);
+    return urls.map((url, i) => ({ url, chave: `${n}-${i}`, titulo: urls.length > 1 ? `${item.titulo} · ${i + 1}` : item.titulo }))
+      .filter((c) => c.url);
   });
   if (!cartoes.length) return;
   const $grupo = $(`<div id="avisos" class="grupo-cartazes">
       <div class="grupo-rotulo">Avisos · ${cartoes.length}</div>
       <div class="cartazes-grade"></div>
     </div>`);
-  cartoes.forEach(({ url, titulo }) => {
-    const $btn = $('<button type="button" class="cartaz-btn" aria-pressed="false"><img alt="" loading="lazy"><span class="cartaz-nome"></span><span class="cartaz-selo">Na tela</span></button>');
-    $btn.attr({ "data-url": url, "data-titulo": titulo, title: `${titulo}: tocar mostra nas telas; tocar de novo tira` });
-    $btn.find("img").attr("src", url);
+  cartoes.forEach(({ url, chave, titulo }) => {
+    const $btn = $('<button type="button" class="cartaz-btn" aria-pressed="false"><img alt=""><span class="cartaz-nome"></span><span class="cartaz-selo">Na tela</span></button>');
+    $btn.attr({ "data-url": url, "data-chave": chave, "data-titulo": titulo, title: `${titulo}: tocar mostra nas telas; tocar de novo tira` });
+    $btn.find("img").on("error", () => $btn.addClass("falhou")).attr("src", url);
     $btn.find(".cartaz-nome").text(titulo);
     $btn.on("click", function () {
       this.blur();
@@ -208,26 +219,31 @@ const montarAvisos = (itens) => {
         enviar("fecharJanela");
         return;
       }
+      // Arte que nem o Painel conseguiu abrir não vai às telas (o público continuaria vendo outra coisa)
+      if (this.classList.contains("falhou")) {
+        bootbox.alert(`Não consegui abrir a imagem de "${sanitizarTitulo(titulo)}". Confira a internet ou envie a arte de novo na Liturgia.`);
+        return;
+      }
       tirarDoAr(); // o aviso entra no lugar da letra ou da passagem
-      marcarAviso(url, titulo);
-      enviar("aviso", { tipo: "aviso", titulo, corpo: "", imagens: [url] });
+      marcarAviso(chave, titulo);
+      enviar("aviso", { tipo: "aviso", titulo, corpo: "", chave, imagens: [url] });
     });
     $grupo.find(".cartazes-grade").append($btn);
   });
   $("#itens").append($grupo);
-  marcarAviso(avisoNoAr.url, avisoNoAr.titulo);
+  marcarAviso(avisoNoAr.chave, avisoNoAr.titulo);
 };
 
 socket.onAny((aplicativo, eventName, args) => {
   if (aplicativo === empresa) {
     const muda = mudaATela(eventName, args);
     // O cartão do aviso acompanha o que está nas telas (este ou outro Painel)
-    if (eventName === "aviso") marcarAviso(Array.isArray(args?.imagens) ? args.imagens[0] : "", args?.titulo);
+    if (eventName === "aviso") marcarAviso(chaveDoAviso(args), args?.titulo);
     else if (muda) marcarAviso("");
     if (!ehEcoProprio(eventName, args) && muda) tirarDoAr();
     if (painelOBS && eventName === "obsSceneChanged") {
       $("body>div:not(.form-check):not(.biblia):not(#itens)").hide();
-      $("#itens>div").hide();
+      $("#itens>div:not(#avisos)").hide(); // os avisos valem em qualquer cena
       $(".accordion-button:not(.collapsed)").addClass("collapsed");
       $(".accordion-collapse.show").removeClass("show");
       if (args.toUpperCase().includes("HINO")) {
@@ -409,7 +425,7 @@ const atualizarBarra = () => {
     const cfg = ITENS[item.getAttribute("categoria") === "coral" ? "coral" : item.getAttribute("tipo")];
     $estado.removeClass("nada").find(".estado-txt")
       .text(`Na tela: ${cfg ? cfg.rotulo : ""} · ${marcado.getAttribute("titulo")} · ${marcado.getAttribute("data-rotulo-estado") || ""}`);
-  } else if (avisoNoAr.url) {
+  } else if (avisoNoAr.chave) {
     $estado.removeClass("nada").find(".estado-txt").text(`Na tela: Aviso · ${avisoNoAr.titulo}`);
   } else {
     $estado.addClass("nada").find(".estado-txt").text("Nada na tela");

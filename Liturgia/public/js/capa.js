@@ -541,6 +541,10 @@ function ativarArrastar() {
 
 function salvar() {
     if (somenteConsulta) return;
+    if (typeof avisoEnviando !== 'undefined' && avisoEnviando) {
+        bootbox.alert('Ainda estou enviando as imagens do aviso. Salve quando terminar.');
+        return;
+    }
     let item;
     try {
         item = JSON.parse($('#final').val());

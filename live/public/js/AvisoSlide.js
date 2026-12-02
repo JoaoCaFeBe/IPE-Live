@@ -37,14 +37,15 @@ window.AvisoSlide = (() => {
                 [frente, tras] = [tras, frente];
             };
             tras.onload = exibir;
-            tras.onerror = null;
+            // Arte que não abriu: sai a anterior também, para o público não ficar com o aviso errado
+            tras.onerror = () => { if (pedido === src) parar(); };
             tras.src = src;
             if (tras.complete && tras.naturalWidth) { tras.onload = null; exibir(); }
         }
 
         function parar() {
             pedido = '';
-            a.onload = b.onload = null;
+            a.onload = b.onload = a.onerror = b.onerror = null;
             a.classList.remove('visivel');
             b.classList.remove('visivel');
             raiz.classList.remove('ativo');

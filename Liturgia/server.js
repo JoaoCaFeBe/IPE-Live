@@ -868,6 +868,8 @@ app.post("/dados/duplicar-liturgia", (req, res) => {
 
     // Identidades de um item: pelo vínculo com o catálogo e pelo tipo + título
     const identidades = (it) => {
+      // Avisos: a identidade são as artes, em ordem (dois "Avisos" com imagens diferentes não se repetem)
+      if (it.tipo === "aviso") return [`aviso:${(Array.isArray(it.imagens) ? it.imagens : []).join(",")}`];
       const k = [`${it.tipo}:${normalizar.chave(it.titulo)}`];
       if (it.hino_id) k.push(`hino#${it.hino_id}`);
       if (it.louvor_id) k.push(`louvor#${it.louvor_id}`);
