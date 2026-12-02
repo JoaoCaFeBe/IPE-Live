@@ -83,7 +83,8 @@ mulheres {
 }
 /* Na parede da igreja o preto não acende: só a luz aparece. A letra do louvor ocupa a tela
    sozinha, sem faixa de título, maior e mais grossa (proposta 1, aprovada em 19/10/2026).
-   Só o Projetor (body.projetor); a Televisão usa esta folha e continua como estava. */
+   Vale no Projetor e na Televisão, que também é body.projetor desde 02/12/2026 (a TV é o
+   Projetor + Mensagem para o púlpito e relógio). */
 body.projetor>louvor {
     grid-template-rows: 1fr;
 }

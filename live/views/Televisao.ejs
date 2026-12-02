@@ -21,6 +21,9 @@
         <link rel="stylesheet" href="css/AvisoSlide.css">
         <script src="js/AvisoSlide.js"></script>
         <script src="js/Base.js"></script>
+        <!-- A TV é o Projetor (título, letra que cabe, referência, fade e layout) + Mensagem para o
+             púlpito e relógio (João, 02/12/2026): Projetor.js monta a tela, Televisao.js acrescenta. -->
+        <script src="js/Projetor.js"></script>
         <script src="js/Televisao.js" telaPrincipal="<%= telaPrincipal ? 'telaPrincipal' : '' %>"></script>
         <!-- ---------------------------------------------------------------------------------- -->
 
@@ -34,15 +37,17 @@
         </style>
 </head>
 
-<body onload="$(`body>*`).fadeOut(); inicio();">
+<body class="projetor" onload="$(`body>*`).fadeOut(); inicio();">
 
     <passagem>
         <titulo></titulo>
         <corpo></corpo>
+        <abertura></abertura>
     </passagem>
     <louvor>
         <titulo></titulo>
         <corpo></corpo>
+        <abertura></abertura>
     </louvor>
     <div id="clock"></div>
 
