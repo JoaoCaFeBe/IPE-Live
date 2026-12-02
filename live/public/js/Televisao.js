@@ -29,15 +29,32 @@ function sincronizarHora() {
 
 // Relógio só com a tela vazia (João, 02/12/2026): sem letra, passagem nem aviso no ar, ele aparece;
 // chegou conteúdo, sai na hora, antes de a letra surgir. Antes ele só piscava numa troca e sumia.
+// Numa troca (louvor → passagem) há um instante com os dois blocos ocultos: o relógio só volta com
+// a tela vazia por ESPERA_RELOGIO seguidos, e sai na hora em que chega letra, passagem ou aviso.
+const ESPERA_RELOGIO = 1200;
+let vaziaDesde = null;
 const telaVazia = () => !$('body>louvor:visible, body>passagem:visible, .aviso-slide.ativo').length;
+const esconderRelogio = () => {
+    vaziaDesde = null;
+    $('#clock').stop(true, true).hide();
+};
 const vigiarRelogio = () => {
     const $relogio = $('#clock');
-    if (telaVazia()) {
-        if (!$relogio.is(':visible')) $relogio.stop(true, true).fadeIn(200);
-    } else if ($relogio.is(':visible')) {
-        $relogio.stop(true, true).hide();
+    if (!telaVazia()) {
+        if ($relogio.is(':visible')) esconderRelogio();
+        else vaziaDesde = null;
+        return;
     }
+    vaziaDesde ??= Date.now();
+    if (!$relogio.is(':visible') && Date.now() - vaziaDesde >= ESPERA_RELOGIO) $relogio.stop(true, true).fadeIn(200);
 };
+// Conteúdo chegando pelo Painel (letra, passagem, aviso): o relógio sai antes da troca começar.
+const NAO_MUDAM_A_TELA = ['fecharBiblia', 'fecharJanela', 'Alerta', 'obsSceneChanged'];
+socket.onAny((canal, evento, args) => {
+    if (canal !== empresa || NAO_MUDAM_A_TELA.includes(evento)) return;
+    if (evento === 'aviso' && !args) return;
+    esconderRelogio();
+});
 const iniciarRelogio = () => {
     updateClock();
     if (!clockInterval) {
@@ -58,7 +75,7 @@ const renderizarProjetor = telaCfg.aoRenderizar;
 inicializarTela({
     temAlerta: true,
     aoRenderizar: (tipo, conteudo, elementoAlvo) => {
-        $('#clock').stop(true, true).hide();
+        esconderRelogio();
         if (typeof renderizarProjetor === 'function') renderizarProjetor(tipo, conteudo, elementoAlvo);
     },
     aoIniciar: iniciarRelogio
