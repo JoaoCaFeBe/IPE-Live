@@ -548,6 +548,10 @@ function salvar() {
         bootbox.alert('JSON inválido. Corrija o conteúdo antes de salvar.');
         return;
     }
+    if (item.tipo === 'aviso' && !(item.imagens || []).length) {
+        bootbox.alert('Adicione ao menos uma imagem ao aviso.');
+        return;
+    }
     const codigo = $('#bodyLiturgia>ul>li.bg-warning').index();
     if (codigo >= 0) {
         // Preserva IDs existentes caso o #final ainda não os carregue (ex: segundo Save sem reabrir editor)
@@ -576,7 +580,8 @@ function salvar() {
                 });
             }
             mostrarToast('<i class="fas fa-check-circle"></i>&nbsp;Salvo!');
-        });
+        })
+        .fail(xhr => bootbox.alert(xhr.responseJSON?.error || 'Não consegui salvar. Reabra a liturgia e tente de novo.'));
 }
 
 function excluir() {

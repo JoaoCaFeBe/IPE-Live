@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!-- Fonte de navegador do OBS posta por cima da legenda: mostra as imagens dos avisos da
+         liturgia quando o Painel apresenta o item "Avisos". Fundo transparente; sem aviso no ar,
+         fica vazia. O tamanho e o formato da fonte no OBS decidem onde a imagem aparece. -->
+    <%- include('includes/bibliotecas.ejs') %>
+    <title>Avisos</title>
+    <link rel="stylesheet" href="css/AvisoSlide.css?v=<%= new Date().getTime() %>">
+    <style>
+        html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent !important; }
+    </style>
+    <script src="js/AvisoSlide.js?v=<%= new Date().getTime() %>" defer></script>
+    <script src="js/Avisos.js?v=<%= new Date().getTime() %>" defer></script>
+</head>
+
+<body>
+    <div id="aviso" aria-hidden="true"></div>
+</body>
+
+</html>

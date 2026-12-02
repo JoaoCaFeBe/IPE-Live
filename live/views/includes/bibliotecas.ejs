@@ -29,7 +29,9 @@
         var servidor = "<%- SOCKET_SERVER %>",
             empresa  = "<%- SOCKET_CANAL %>",
             EVENTO   = "<%- EVENTO %>",
-            cultosUrl= "<%- CULTOS_URL %>";
+            cultosUrl= "<%- CULTOS_URL %>",
+            // Origem da Liturgia (CULTOS_URL do servidor): imagens dos avisos da liturgia
+            liturgiaOrigem = "<%= typeof LITURGIA_ORIGEM !== 'undefined' ? LITURGIA_ORIGEM : '' %>";
 
         // Token Socket.IO (SEC-001). Em ambientes sem .env configurado, fica string vazia
         // e o servidor decide aceitar (modo legacy) ou rejeitar (modo enforce pos-grace).

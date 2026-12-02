@@ -228,32 +228,3 @@ body.projetor .abertura-separador {
 body.projetor>passagem>corpo {
     text-wrap: pretty;
 }
-
-/* Cartaz escolhido no Painel (João, 02/12/2026): canto superior direito, com a mesma margem nos
-   dois lados (2,5% da largura, como a legenda), por cima do que estiver na tela. Vale no Projetor
-   e na TV (que usa esta folha). A arte inteira aparece, sem corte, até 30% da largura e 40% da altura. */
-body>.cartaz-tela {
-    position: fixed;
-    top: 2.5vw;
-    right: 2.5vw;
-    /* body>* das telas dá 100% de largura e altura e grade a todo filho: aqui, só o tamanho da arte */
-    width: auto;
-    height: auto;
-    display: block;
-    z-index: 20;
-    pointer-events: none;
-    opacity: 0;
-    transition: opacity 450ms ease-in-out;
-}
-
-body>.cartaz-tela.visivel {
-    opacity: 1;
-}
-
-body>.cartaz-tela>img {
-    display: block;
-    max-width: 30vw;
-    max-height: 40vh;
-    width: auto;
-    height: auto;
-}

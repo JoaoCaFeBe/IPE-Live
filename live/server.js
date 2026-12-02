@@ -285,6 +285,8 @@ app.get("/Televisao", (req, res) => {
 app.get("/Legendas", (req, res) => res.render("Legendas"));
 // Fonte de navegador do OBS no espaço do cartaz da cena de espera (public/js/Cartazes.js)
 app.get("/Cartazes", (req, res) => res.render("Cartazes"));
+// Fonte de navegador do OBS por cima da legenda: as imagens dos avisos da liturgia (public/js/Avisos.js)
+app.get("/Avisos", (req, res) => res.render("Avisos"));
 app.get("/LegendasAoVivo", (req, res) => res.render("LegendasAoVivo"));
 
 // 5. Monitor de Áudio (OBS WebSocket)
@@ -366,24 +368,28 @@ const ALLOWED_EVENTS = new Set([
   "hino",
   "coral",
   "louvor",
-  // Cartaz no canto do Projetor e da TV: URL da arte na Liturgia, ou "" para tirar
-  "cartaz",
+  // Avisos da liturgia: a imagem tocada no Painel, no Projetor, na TV e na página /Avisos do OBS
+  "aviso",
 ]);
 
-// Só a arte de um cartaz cadastrado na Liturgia de CULTOS_URL (".../cartazes/12/imagem"), nunca outro
-// endereço. Fora do modo enforce o schema só avisa; o cartaz é recusado sempre.
-const RE_CARTAZ = /^(?:https?:\/\/[^\s"'<>]+)?\/cartazes\/\d+\/imagem$/;
 const ORIGEM_LITURGIA = (() => { try { return new URL(process.env.CULTOS_URL || "").origin; } catch (_) { return ""; } })();
-const cartazValido = (url) => url === "" || (typeof url === "string" && url.length <= 500 && RE_CARTAZ.test(url) &&
-  Boolean(ORIGEM_LITURGIA) && /^https?:/.test(url) && new URL(url).origin === ORIGEM_LITURGIA);
-// Cartaz no ar por canal: Painel, Projetor e TV abertos depois recebem o estado ao conectar
-const cartazNoAr = new Map();
+// As telas montam o endereço das imagens dos avisos com esta origem (a única que o servidor aceita)
+app.locals.LITURGIA_ORIGEM = ORIGEM_LITURGIA;
+
+// Avisos da liturgia (02/12/2026): { tipo: "aviso", titulo, corpo: "", imagens: [um endereço absoluto de
+// ".../avisos/imagens/N" na Liturgia de CULTOS_URL] }. Recusado sempre que inválido, mesmo fora do modo enforce.
+const RE_AVISO = /^https?:\/\/[^\s"'<>]+\/avisos\/imagens\/\d+$/;
+const avisoValido = (a) => Boolean(a) && typeof a === "object" && a.tipo === "aviso" &&
+  typeof a.titulo === "string" && a.titulo.length <= 200 && a.corpo === "" &&
+  Array.isArray(a.imagens) && a.imagens.length === 1 &&
+  a.imagens.every((u) => typeof u === "string" && u.length <= 500 && RE_AVISO.test(u) &&
+    Boolean(ORIGEM_LITURGIA) && new URL(u).origin === ORIGEM_LITURGIA);
 
 function validatePayload(funcao, args) {
   if (funcao === "fecharJanela" || funcao === "fecharBiblia") {
     return args === undefined || args === false || args === null;
   }
-  if (funcao === "cartaz") return cartazValido(args);
+  if (funcao === "aviso") return avisoValido(args);
   if (funcao === "Alerta" || funcao === "obsSceneChanged") {
     return typeof args === "string";
   }
@@ -396,7 +402,6 @@ function validatePayload(funcao, args) {
 }
 
 io.on("connection", (socket) => {
-  cartazNoAr.forEach((url, canal) => { if (url) socket.emit(canal, "cartaz", url); });
   const ip = socket.handshake.address;
   console.log(`⚡ Nova Conexão no Painel Node/IO: ${socket.id} ip=${ip}`);
 
@@ -415,10 +420,9 @@ io.on("connection", (socket) => {
       const ok = validatePayload(funcao, args);
       if (!ok) {
         console.warn(`[socket][schema] payload invalido — funcao=${funcao} ip=${ip}`);
-        if (SOCKET_SCHEMA_MODE === "enforce" || funcao === "cartaz") return;
+        if (SOCKET_SCHEMA_MODE === "enforce" || funcao === "aviso") return;
         // warn-only: deixa passar mas marca log
       }
-      if (funcao === "cartaz") cartazNoAr.set(String(empresa), args);
       io.emit(empresa, funcao, args);
     } catch (err) {
       console.error(`[socket][error] handler falhou — funcao=${funcao} ip=${ip} err=${err && err.message}`);

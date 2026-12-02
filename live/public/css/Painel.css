@@ -137,7 +137,7 @@ input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
   .barra-linha { flex: 1 1 0; }
   .barra-corpo { justify-content: flex-end; }
   .barra-linha + .barra-linha, .barra-passos.d-none + .barra-linha { flex: 0 1 27rem; }
-  #hinos, #louvores, #corais, #passagens, .estado-vazio { max-width: 52rem; margin-left: auto; margin-right: auto; }
+  #hinos, #louvores, #corais, #passagens, #avisos, .estado-vazio { max-width: 52rem; margin-left: auto; margin-right: auto; }
   .estado-vazio { margin-top: 2.5rem; }
 }
 
@@ -218,7 +218,7 @@ label.proximo { outline: 3px dashed #ffc107; outline-offset: -3px; }
   #itens { flex: 1 1 0; min-height: 0; width: var(--col-lista); overflow-y: auto; border-right: 1px solid #495057; background: #212529; }
   #itens::-webkit-scrollbar { width: 8px; }
   body:not(:has(.accordion-item)) #itens { width: 100%; border-right: 0; background: transparent; }
-  #hinos, #louvores, #corais, #passagens { max-width: none; margin: 0; }
+  #hinos, #louvores, #corais, #passagens, #avisos { max-width: none; margin: 0; }
   .estado-vazio { max-width: 40rem; }
 
   .accordion-item .accordion-header { position: static; }
@@ -270,8 +270,9 @@ label.proximo { outline: 3px dashed #ffc107; outline-offset: -3px; }
 .bs { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .bs-recentes-vazio { padding: .25rem .25rem .5rem; color: #adb5bd; font-size: .9rem; }
 
-/* ---- Cartazes (Painel.js: montarCartazes): artes do dia cadastradas na Liturgia. Tocar manda ao
-   canto superior direito do Projetor e da TV; amarelo e "Na tela" só no que está lá (João, 02/12/2026) ---- */
+/* ---- Avisos (Painel.js: montarAvisos): um cartão por imagem do item "Avisos" da liturgia. Tocar mostra
+   nas telas, tocar de novo tira; amarelo e "Na tela" só no que está lá (João, 02/12/2026). Os cartazes
+   da espera não aparecem no Painel: alternam sozinhos na tela /Cartazes. ---- */
 .grupo-cartazes { padding-bottom: .75rem; }
 .cartazes-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); gap: .6rem; padding: 0 .75rem; }
 .cartaz-btn { position: relative; display: flex; flex-direction: column; gap: .4rem; min-height: 44px; padding: .45rem; background: #2b3035; border: 2px solid #495057; border-radius: .375rem; color: #f8f9fa; text-align: left; font-size: .9rem; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }

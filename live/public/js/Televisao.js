@@ -61,7 +61,7 @@ inicializarTela({
     // Verso que quebra não deixa palavra sozinha embaixo (mesma regra do Projetor).
     aoRenderizar: (tipo, conteudo, elementoAlvo) => versosEmBlocos(elementoAlvo),
     integracaoOBS: false,
-    // Cartaz escolhido no Painel, no canto superior direito (João, 02/12/2026)
-    mostraCartaz: true,
+    // Aviso da liturgia tocado no Painel, na tela inteira (João, 02/12/2026)
+    mostraAviso: true,
     aoIniciar: sincronizarHora
 });

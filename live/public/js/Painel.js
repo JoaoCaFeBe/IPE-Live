@@ -141,6 +141,8 @@ const chaveEnvio = (evento, args) => `${evento}|${JSON.stringify(args === undefi
 const enviar = (evento, payload) => {
   pendentes.push(chaveEnvio(evento, payload));
   if (pendentes.length > 50) pendentes.shift();
+  // Letra, passagem, Limpar ou fechar: o aviso sai das telas, e a marca dele sai na hora
+  if (evento !== "aviso" && mudaATela(evento, payload) && typeof marcarAviso === "function") marcarAviso("");
   if (payload === undefined) socket.emit(empresa, evento);
   else socket.emit(empresa, evento, payload);
 };
@@ -164,65 +166,65 @@ const mudaATela = (evento, args) =>
 
 const limparTexto = () => {
   tirarDoAr();
+  marcarAviso("");
   enviar("fecharBiblia");
-  // Limpar tira também o cartaz do canto (Projetor e TV), mesmo que este Painel tenha sido aberto
-  // depois de o cartaz ir ao ar e não saiba qual está lá
-  cartazNoAr = "";
-  marcarCartaz("");
-  enviar("cartaz", "");
 };
 
-// Cartazes (João, 02/12/2026): as artes do dia cadastradas na Liturgia ("Cartazes"). Tocar manda a
-// arte ao Projetor e à TV, no canto superior direito, sem tirar a letra; tocar de novo tira.
-let cartazNoAr = ""; // último cartaz que este Painel viu ir ao ar ("" = nenhum)
-const marcarCartaz = (url) => {
-  cartazNoAr = url || "";
-  queryAll("#cartazes .cartaz-btn").forEach((btn) => {
+// Avisos da liturgia (João, 02/12/2026): cada imagem do item "Avisos" vira um cartão, como os
+// cartazes ficavam. Tocar mostra a imagem inteira no Projetor, na TV e na página /Avisos do OBS;
+// tocar de novo tira. Sem temporizador: o temporizador é dos cartazes da espera (tela /Cartazes),
+// que não aparecem no Painel. Amarelo e "Na tela" só no aviso que está nas telas.
+let avisoNoAr = { url: "", titulo: "" };
+const urlImagemAviso = (id) => (liturgiaOrigem && Number(id) > 0 ? `${liturgiaOrigem}/avisos/imagens/${Number(id)}` : "");
+const marcarAviso = (url, titulo = "") => {
+  avisoNoAr = { url: url || "", titulo: url ? titulo : "" };
+  queryAll("#avisos .cartaz-btn").forEach((btn) => {
     const noAr = Boolean(url) && btn.dataset.url === url;
     btn.classList.toggle("no-ar", noAr);
     btn.setAttribute("aria-pressed", noAr ? "true" : "false");
+    if (noAr && !avisoNoAr.titulo) avisoNoAr.titulo = btn.dataset.titulo;
   });
+  if (typeof atualizarBarra === "function") atualizarBarra();
 };
-const montarCartazes = () => {
-  fetch("api/cartazes", { cache: "no-store" })
-    .then((r) => (r.ok ? r.json().then((d) => ({ d, base: r.url })) : Promise.reject(new Error("HTTP " + r.status))))
-    .then(({ d, base }) => {
-      const lista = Array.isArray(d.cartazes) ? d.cartazes : [];
-      const urls = lista.map((c) => `${new URL(c.imagem, base).href}#${c.titulo}`).join("|");
-      // Lista igual à que já está na tela: nada a refazer (a renovação roda a cada 5 minutos)
-      if ($("#cartazes").length && $("#cartazes").attr("data-lista") === urls) return;
-      $("#cartazes").remove();
-      if (!lista.length) return;
-      const $grupo = $(`<div id="cartazes" class="grupo-cartazes">
-          <div class="grupo-rotulo">Cartazes · ${lista.length}</div>
-          <div class="cartazes-grade"></div>
-        </div>`);
-      lista.forEach((c) => {
-        const url = new URL(c.imagem, base).href;
-        const $btn = $('<button type="button" class="cartaz-btn" aria-pressed="false"><img alt=""><span class="cartaz-nome"></span><span class="cartaz-selo">Na tela</span></button>');
-        $btn.attr({ "data-url": url, title: `${c.titulo}: tocar mostra no canto do Projetor e da TV; tocar de novo tira` });
-        $btn.find("img").attr("src", url);
-        $btn.find(".cartaz-nome").text(c.titulo);
-        $btn.on("click", function () {
-          const tirar = this.classList.contains("no-ar");
-          marcarCartaz(tirar ? "" : url);
-          enviar("cartaz", tirar ? "" : url);
-          this.blur();
-        });
-        $grupo.find(".cartazes-grade").append($btn);
-      });
-      $grupo.attr("data-lista", urls);
-      $("#itens").append($grupo);
-      marcarCartaz(cartazNoAr);
-    })
-    .catch((e) => console.warn("[Painel] cartazes indisponíveis:", e.message));
+const montarAvisos = (itens) => {
+  const cartoes = itens.flatMap((item) => {
+    const urls = (Array.isArray(item.imagens) ? item.imagens : []).map(urlImagemAviso).filter(Boolean);
+    return urls.map((url, i) => ({ url, titulo: urls.length > 1 ? `${item.titulo} · ${i + 1}` : item.titulo }));
+  });
+  if (!cartoes.length) return;
+  const $grupo = $(`<div id="avisos" class="grupo-cartazes">
+      <div class="grupo-rotulo">Avisos · ${cartoes.length}</div>
+      <div class="cartazes-grade"></div>
+    </div>`);
+  cartoes.forEach(({ url, titulo }) => {
+    const $btn = $('<button type="button" class="cartaz-btn" aria-pressed="false"><img alt="" loading="lazy"><span class="cartaz-nome"></span><span class="cartaz-selo">Na tela</span></button>');
+    $btn.attr({ "data-url": url, "data-titulo": titulo, title: `${titulo}: tocar mostra nas telas; tocar de novo tira` });
+    $btn.find("img").attr("src", url);
+    $btn.find(".cartaz-nome").text(titulo);
+    $btn.on("click", function () {
+      this.blur();
+      if (this.classList.contains("no-ar")) {
+        marcarAviso("");
+        enviar("fecharJanela");
+        return;
+      }
+      tirarDoAr(); // o aviso entra no lugar da letra ou da passagem
+      marcarAviso(url, titulo);
+      enviar("aviso", { tipo: "aviso", titulo, corpo: "", imagens: [url] });
+    });
+    $grupo.find(".cartazes-grade").append($btn);
+  });
+  $("#itens").append($grupo);
+  marcarAviso(avisoNoAr.url, avisoNoAr.titulo);
 };
 
 socket.onAny((aplicativo, eventName, args) => {
   if (aplicativo === empresa) {
-    // Outro Painel (ou este) mudou o cartaz: a marca acompanha o que está no canto das telas
-    if (eventName === "cartaz") { marcarCartaz(typeof args === "string" ? args : ""); return; }
-    if (!ehEcoProprio(eventName, args) && mudaATela(eventName, args)) tirarDoAr();
+    const muda = mudaATela(eventName, args);
+    // O cartão do aviso acompanha o que está nas telas (este ou outro Painel)
+    if (eventName === "aviso") marcarAviso(Array.isArray(args?.imagens) ? args.imagens[0] : "", args?.titulo);
+    else if (muda) marcarAviso("");
+    if (!ehEcoProprio(eventName, args) && muda) tirarDoAr();
     if (painelOBS && eventName === "obsSceneChanged") {
       $("body>div:not(.form-check):not(.biblia):not(#itens)").hide();
       $("#itens>div").hide();
@@ -407,6 +409,8 @@ const atualizarBarra = () => {
     const cfg = ITENS[item.getAttribute("categoria") === "coral" ? "coral" : item.getAttribute("tipo")];
     $estado.removeClass("nada").find(".estado-txt")
       .text(`Na tela: ${cfg ? cfg.rotulo : ""} · ${marcado.getAttribute("titulo")} · ${marcado.getAttribute("data-rotulo-estado") || ""}`);
+  } else if (avisoNoAr.url) {
+    $estado.removeClass("nada").find(".estado-txt").text(`Na tela: Aviso · ${avisoNoAr.titulo}`);
   } else {
     $estado.addClass("nada").find(".estado-txt").text("Nada na tela");
   }
@@ -491,8 +495,10 @@ const inicio = () => {
       let hino = 0,
         louvor = 0, // o coral conta junto com o louvor
         passagem = 0;
+      const avisos = [];
       definicoes.forEach((definicao) => {
         switch (definicao.tipo) {
+          case "aviso": avisos.push(definicao); break;
           case "hino": adicionarItem(definicao, "hino", ++hino); break;
           case "coral": adicionarItem(definicao, "coral", ++louvor); break;
           case "louvor": adicionarItem(definicao, "louvor", ++louvor); break;
@@ -506,6 +512,8 @@ const inicio = () => {
         const n = $(`#${cfg.grupo} > .accordion-item`).length;
         if (n) $(`#${cfg.grupo}`).prepend(`<div class="grupo-rotulo">${cfg.plural} · ${n}</div>`);
       });
+      // Avisos no fim da lista, um cartão por imagem
+      montarAvisos(avisos);
     })
     .fail((jqXHR) => {
       const dataBR = (d) => d.split("-").reverse().join("/");
@@ -544,9 +552,6 @@ const inicio = () => {
       });
     })
     .always(() => {
-      montarCartazes();
-      // Cartaz cadastrado, excluído ou vencido na Liturgia aparece sem recarregar o Painel
-      setInterval(montarCartazes, 5 * 60 * 1000);
       // Abrir um item fecha o anterior na mesma hora (acordeão e outros grupos). Esse fechamento
       // não mexe na tela: o item pode ter sido aberto só para ver a letra. Só fechar, sem abrir
       // outro, o item que está na tela limpa a tela; fechar um item só consultado não limpa.

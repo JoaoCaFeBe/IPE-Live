@@ -7,6 +7,7 @@ const Database = require("better-sqlite3");
 const cors = require("cors");
 const { garantirSchema } = require("./lib/schema");
 const { rotasCartazes } = require("./lib/cartazes");
+const { rotasAvisos, normalizarAviso } = require("./lib/avisos");
 const normalizar = require("./lib/normalizar");
 const Trechos = require("./public/js/trechos");
 const { criarServicoLetras } = require("./lib/letras");
@@ -728,6 +729,10 @@ rotasCartazes(app, {
   abrirBanco: (readonly) => new Database(CULTOS_DB_PATH, readonly ? { readonly: true } : {}),
   hoje: hojeNaIgreja,
 });
+// Imagens dos avisos (item "Avisos" da liturgia, apresentado como slide pelo Painel do Live)
+rotasAvisos(app, {
+  abrirBanco: (readonly) => new Database(CULTOS_DB_PATH, readonly ? { readonly: true } : {}),
+});
 
 /** Cria novo arquivo de liturgia vazio no banco */
 app.post("/dados/nova-liturgia", (req, res) => {
@@ -770,6 +775,15 @@ app.post("/dados/salvar-liturgia", (req, res) => {
       return res.status(400).json({ error: "Informe a letra de cada trecho e os nomes das duas vozes." });
     }
     const db = new Database(CULTOS_DB_PATH);
+
+    // Avisos: só ids de imagens que existem, tempo entre 1 e 60 s
+    const imagemExiste = db.prepare("SELECT 1 FROM avisos_imagens WHERE id = ?");
+    for (let i = 0; i < itens.length; i++) {
+      if (itens[i]?.tipo !== "aviso") continue;
+      const aviso = normalizarAviso(itens[i], (id) => Boolean(imagemExiste.get(id)));
+      if (aviso.erro) { db.close(); return res.status(400).json({ error: aviso.erro }); }
+      itens[i] = aviso;
+    }
 
     // Louvor e coral: o item guarda título e letra (retrato do culto) e aponta para o
     // catálogo. Títulos se repetem entre músicas diferentes, então o catálogo nunca é
