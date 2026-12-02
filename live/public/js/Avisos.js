@@ -10,6 +10,8 @@
     const socket = io(servidor, { transports: ['polling', 'websocket'], auth: { token: window.SOCKET_TOKEN || '' } });
     const CONTEUDO = new Set(['passagem', 'hino', 'louvor', 'coral']);
 
+    // Reconectou: tira o aviso; se ainda estiver no ar, o servidor manda de novo logo em seguida
+    socket.on('connect', () => slide.parar());
     socket.onAny((aplicativo, evento, args) => {
         if (aplicativo !== empresa) return;
         if (evento === 'aviso') return slide.mostrar(args || {});

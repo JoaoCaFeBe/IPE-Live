@@ -363,6 +363,11 @@ function _processarEvento(eventName, args) {
 // Conexão e escuta de eventos
 // -----------------------------------------------------------------------------------------
 
+// Reconectou com um aviso na tela: tira; se ainda estiver no ar, o servidor manda de novo em seguida
+socket.on("connect", () => {
+    if (document.querySelector(".aviso-slide.ativo")) _fecharJanela();
+});
+
 socket.onAny((aplicativo, eventName, args) => {
     if (aplicativo === empresa) {
         if (telaCfg.delayEventos > 0) {

@@ -8,7 +8,7 @@
  */
 
 const AVISO_MAX_MB = 8;
-let avisoEnviando = false; // lote de imagens subindo: Salvar e Ctrl+S esperam
+let avisoEnviando = 0; // lotes de imagens subindo: Salvar e Ctrl+S esperam todos
 const urlImagemAviso = id => `/avisos/imagens/${id}`;
 
 function mostraAviso(codigo) {
@@ -75,10 +75,10 @@ function mostraAviso(codigo) {
         this.value = '';
         if (!arquivos.length) return;
         const $botao = $form.find('label[for=avisoArquivos]').addClass('disabled');
-        avisoEnviando = true; // salvar() espera o lote terminar
+        avisoEnviando++; // salvar() espera todos os lotes terminarem
         $('#botoesLiturgia button[onclick="salvar()"]').prop('disabled', true);
-        try {
         const recusadas = [];
+        try {
         for (const [n, f] of arquivos.entries()) {
             $status.removeClass('text-danger').text(`Enviando ${n + 1} de ${arquivos.length}…`);
             if (f.size > AVISO_MAX_MB * 1024 * 1024) { recusadas.push(`${f.name}: passa de ${AVISO_MAX_MB} MB`); continue; }
@@ -93,8 +93,8 @@ function mostraAviso(codigo) {
             }
         }
         } finally {
-            avisoEnviando = false;
-            $('#botoesLiturgia button[onclick="salvar()"]').prop('disabled', false);
+            avisoEnviando = Math.max(0, avisoEnviando - 1);
+            if (!avisoEnviando) $('#botoesLiturgia button[onclick="salvar()"]').prop('disabled', false);
         }
         $botao.removeClass('disabled');
         if (recusadas.length) $status.addClass('text-danger').text('Ficaram de fora: ' + recusadas.join('; '));

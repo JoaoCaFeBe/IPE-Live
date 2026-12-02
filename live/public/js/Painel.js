@@ -191,8 +191,10 @@ const marcarAviso = (chave, titulo = "") => {
 };
 // Aviso recebido: pela chave; sem chave, o primeiro cartão com a mesma imagem
 const chaveDoAviso = (args) => {
-  if (typeof args?.chave === "string" && args.chave) return args.chave;
   const url = Array.isArray(args?.imagens) ? args.imagens[0] : "";
+  // A chave só vale se o cartão dela tem a mesma arte (Painel aberto em outra data monta outras artes)
+  const porChave = typeof args?.chave === "string" && cartoesAviso().find((b) => b.dataset.chave === args.chave);
+  if (porChave && porChave.dataset.url === url) return args.chave;
   const btn = url && cartoesAviso().find((b) => b.dataset.url === url);
   return btn ? btn.dataset.chave : "";
 };
@@ -233,6 +235,9 @@ const montarAvisos = (itens) => {
   $("#itens").append($grupo);
   marcarAviso(avisoNoAr.chave, avisoNoAr.titulo);
 };
+
+// Reconectou: a marca do aviso sai; se ainda estiver no ar, o servidor manda de novo em seguida
+socket.on("connect", () => marcarAviso(""));
 
 socket.onAny((aplicativo, eventName, args) => {
   if (aplicativo === empresa) {
