@@ -157,6 +157,14 @@ app.get("/api/eventos", (_req, res) => {
   res.redirect(fallbackUrl.replace(/\/Cultos\/?$/i, "/eventos"));
 });
 
+// Cartazes vigentes da espera da transmissão, cadastrados na Liturgia de CULTOS_URL
+// (GET /cartazes?vigentes=1). Sem Liturgia remota, lista vazia: a tela /Cartazes fica transparente.
+app.get("/api/cartazes", (_req, res) => {
+  const fallbackUrl = process.env.CULTOS_URL || "";
+  if (!/^https?:\/\/.+\/Cultos\/?$/i.test(fallbackUrl)) return res.json({ cartazes: [] });
+  res.redirect(fallbackUrl.replace(/\/Cultos\/?$/i, "/cartazes?vigentes=1"));
+});
+
 app.get("/", (req, res) => res.redirect("/Painel"));
 
 // 1. Painel Administrativo de Controle O.B.S./Tela
@@ -275,6 +283,8 @@ app.get("/Televisao", (req, res) => {
 });
 
 app.get("/Legendas", (req, res) => res.render("Legendas"));
+// Fonte de navegador do OBS no espaço do cartaz da cena de espera (public/js/Cartazes.js)
+app.get("/Cartazes", (req, res) => res.render("Cartazes"));
 app.get("/LegendasAoVivo", (req, res) => res.render("LegendasAoVivo"));
 
 // 5. Monitor de Áudio (OBS WebSocket)

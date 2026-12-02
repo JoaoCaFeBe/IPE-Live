@@ -1,3 +1,5 @@
+const { garantirTabela } = require("./cartazes");
+
 /**
  * Schema do Cultos.sqlite — criado ou ajustado na subida do servidor e na importação.
  *
@@ -26,6 +28,8 @@ function criarCatalogo(db, tabela) {
 }
 
 function garantirSchema(db) {
+  // Cartazes da espera da transmissão (lib/cartazes.js)
+  garantirTabela(db);
   db.exec(`CREATE TABLE IF NOT EXISTS cultos (
     data_culto TEXT PRIMARY KEY,
     itens TEXT NOT NULL

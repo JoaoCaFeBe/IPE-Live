@@ -6,6 +6,7 @@ const Database = require("better-sqlite3");
 
 const cors = require("cors");
 const { garantirSchema } = require("./lib/schema");
+const { rotasCartazes } = require("./lib/cartazes");
 const normalizar = require("./lib/normalizar");
 const Trechos = require("./public/js/trechos");
 const { criarServicoLetras } = require("./lib/letras");
@@ -721,6 +722,12 @@ app.post("/eventos", (req, res) => {
 });
 
 app.get("/dados/hoje", (_req, res) => res.json({ hoje: hojeNaIgreja() }));
+
+// Cartazes da espera da transmissão: cadastro aqui, a tela /Cartazes do Live alterna os vigentes
+rotasCartazes(app, {
+  abrirBanco: (readonly) => new Database(CULTOS_DB_PATH, readonly ? { readonly: true } : {}),
+  hoje: hojeNaIgreja,
+});
 
 /** Cria novo arquivo de liturgia vazio no banco */
 app.post("/dados/nova-liturgia", (req, res) => {

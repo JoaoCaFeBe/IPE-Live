@@ -716,6 +716,27 @@ body.somente-consulta #bodyLiturgia li[data-tipo]::after { content: none; }
 .et-linha { overflow-wrap:anywhere; }
 @media(max-width:767px) { .et-layout,.et-duas,.et-previas { grid-template-columns:minmax(0,1fr); } .et-lista { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.3rem; } }
 
+/* ── Cartazes da espera da transmissão (js/cartazes.js) ───────────────── */
+/* Miniaturas em retrato 4:5, o formato do espaço de cartaz da cena de espera do OBS. */
+.cartazes-ajuda { color: #495057; }
+.cartaz-novo { display: grid; grid-template-columns: 8rem minmax(0, 1fr); gap: 1rem; padding: .75rem; border: 1px solid #dee2e6; border-radius: .35rem; background: #fff; }
+.cartaz-previa { aspect-ratio: 4 / 5; border: 1px dashed #adb5bd; border-radius: .35rem; display: flex; align-items: center; justify-content: center; color: #adb5bd; font-size: 2rem; overflow: hidden; background: #f8f9fa; }
+.cartaz-previa img { width: 100%; height: 100%; object-fit: contain; }
+.cartaz-novo .btn { min-height: 44px; }
+.cartazes-titulo { margin: 1rem 0 .5rem; font-weight: 700; }
+.cartazes-lista { list-style: none; margin: 0; padding: 0; border: 1px solid #dee2e6; border-radius: .35rem; max-height: 40vh; overflow-y: auto; background: #fff; }
+.cartaz-item { display: flex; align-items: center; gap: .75rem; padding: .5rem; border-bottom: 1px solid #f0f0f0; }
+.cartaz-item:last-child { border-bottom: 0; }
+.cartaz-item.encerrado { opacity: .6; }
+.cartaz-miniatura { width: 3.2rem; aspect-ratio: 4 / 5; object-fit: contain; background: #f8f9fa; border-radius: .2rem; flex-shrink: 0; }
+.cartaz-info { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: .15rem; }
+.cartaz-info strong { overflow-wrap: anywhere; }
+.cartaz-periodo { color: #6c757d; font-size: .85rem; }
+.cartaz-acoes { display: flex; gap: .35rem; }
+.cartaz-acoes .btn { min-width: 44px; min-height: 44px; }
+.cartazes-vazio { padding: .75rem; color: #6c757d; }
+@media (max-width: 575px) { .cartaz-novo { grid-template-columns: 1fr; } .cartaz-previa { width: 8rem; } }
+
 /* ── Aviso no canto (capa.js: mostrarToast) ───────────────────────────── */
 /* O aviso não captura clique: em telas de 1280px ele ficava por cima do Cancelar e do rodapé das
    janelas (coral, hino, passagem) enquanto estava na tela (19/10/2026). Só o X dele segue clicável. */

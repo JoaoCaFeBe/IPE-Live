@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cartazes</title>
+    <!-- Fonte de navegador do OBS no espaço do cartaz da cena de espera (retrato 4:5).
+         Fundo transparente: a cena aparece por trás; sem cartaz no dia, a tela fica vazia. -->
+    <style>
+        html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; }
+        .cartaz {
+            position: absolute; inset: 0; width: 100%; height: 100%;
+            object-fit: contain; opacity: 0; transition: opacity 1s ease-in-out;
+        }
+        .cartaz.visivel { opacity: 1; }
+    </style>
+    <script src="js/Cartazes.js?v=<%= new Date().getTime() %>" defer></script>
+</head>
+
+<body>
+    <img class="cartaz" alt="">
+    <img class="cartaz" alt="">
+</body>
+
+</html>
