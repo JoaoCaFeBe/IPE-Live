@@ -1,0 +1,151 @@
+#!/bin/bash
+# Resolve o cérebro do projeto: o repositório de memórias, governança pessoal, vault e
+# handoffs a que este projeto pertence. Cópia do kit mínimo (projetos fora da família
+# do template); a mesma lógica do .core/bin/cerebro do template, sem pasta padrão.
+#
+# Cada projeto DECLARA o seu em .project/cerebro.json (camada do projeto, Arquivo Livre):
+#   {"versao":1,"id":"<id do cérebro>","caminho":"~/<pasta do cérebro>"}
+# O cérebro se identifica em <cérebro>/shared/cerebro.json (campo "id").
+#
+# Uso:
+#   .kit/bin/cerebro caminho    imprime o caminho absoluto do cérebro (só se a pasta existe)
+#   .kit/bin/cerebro id         imprime o id declarado pelo projeto
+#   .kit/bin/cerebro conferir   o cérebro declarado está na máquina e é ele mesmo?
+#
+# Ordem do caminho: $CEREBRO_DIR > .project/cerebro.json. CEREBRO_DIR troca só a PASTA; o id continua o declarado, e o
+# conferir recusa a pasta de outro cérebro.
+#
+# Saída: 0 = ok; 1 = declaração inválida ou id do cérebro diferente do declarado (não grave
+# memória deste projeto ali); 2 = sem cérebro nesta máquina (nuvem, outra máquina);
+# 3 = projeto sem .project/cerebro.json (só no conferir: ler pode, gravar não).
+# Antes de GRAVAR no cérebro (memória, handoff, vault), rode o conferir e só grave com 0.
+#
+# Lê JSON com jq; sem jq, com sed (só o formato mínimo acima, valores sem aspas escapadas).
+# Nenhum valor passa por eval.
+set -uo pipefail
+RAIZ=$(cd "$(dirname "$0")/../.." && pwd)
+DECLARACAO="$RAIZ/.project/cerebro.json"
+
+erro() { echo "cerebro: $*" >&2; }
+
+# Valor de texto de uma chave de topo do JSON ($1 arquivo, $2 chave); vazio se não houver.
+campo() {
+    local arq="$1" chave="$2"
+    if command -v jq >/dev/null 2>&1; then
+        jq -r --arg k "$chave" 'if type == "object" and (.[$k] | type) == "string" then .[$k] elif type == "object" and (.[$k] | type) == "number" then (.[$k] | tostring) else empty end' "$arq" 2>/dev/null
+    else
+        # Reserva sem jq: primeira ocorrência da chave, valor entre aspas ou número.
+        tr '\n' ' ' < "$arq" \
+            | grep -oE "\"$chave\"[[:space:]]*:[[:space:]]*(\"[^\"]*\"|[0-9]+)" \
+            | head -1 \
+            | sed -e "s/^\"$chave\"[[:space:]]*:[[:space:]]*//" -e 's/^"//' -e 's/"$//'
+    fi
+}
+
+# ~ e ~/ viram $HOME; caminho relativo é relativo à raiz do projeto.
+expandir() {
+    local c="$1"
+    case "$c" in
+        "~")   c="$HOME" ;;
+        "~/"*) c="$HOME/${c#\~/}" ;;
+        /*)    ;;
+        *)     c="$RAIZ/$c" ;;
+    esac
+    printf '%s' "${c%/}"
+}
+
+# Lê e valida a declaração. Preenche DECL_ID e DECL_CAMINHO. 0 = há declaração válida;
+# 3 = não há declaração; 1 = declaração inválida (mensagem no stderr).
+DECL_ID=""; DECL_CAMINHO=""
+ler_declaracao() {
+    [ -f "$DECLARACAO" ] || return 3
+    if command -v jq >/dev/null 2>&1 && ! jq -e 'type == "object"' "$DECLARACAO" >/dev/null 2>&1; then
+        erro "${DECLARACAO#$RAIZ/} não é um objeto JSON válido."; return 1
+    fi
+    local versao; versao=$(campo "$DECLARACAO" versao)
+    if [ "$versao" != 1 ]; then
+        erro "${DECLARACAO#$RAIZ/}: versao \"$versao\" não suportada (esperado 1)."; return 1
+    fi
+    DECL_ID=$(campo "$DECLARACAO" id)
+    DECL_CAMINHO=$(campo "$DECLARACAO" caminho)
+    if ! printf '%s' "$DECL_ID" | grep -qE '^[A-Za-z0-9._-]+$'; then
+        erro "${DECLARACAO#$RAIZ/}: \"id\" ausente ou inválido (letras, números, ponto, hífen, sublinhado)."; return 1
+    fi
+    if [ -z "$DECL_CAMINHO" ]; then
+        erro "${DECLARACAO#$RAIZ/}: \"caminho\" ausente."; return 1
+    fi
+    return 0
+}
+
+# Caminho do cérebro (sem conferir existência). Preenche CAMINHO e ORIGEM.
+# 0 = resolvido; 1 = declaração inválida; 2 = nenhuma fonte deu caminho.
+CAMINHO=""; ORIGEM=""; TEM_DECL=0
+resolver() {
+    local r
+    ler_declaracao; r=$?
+    [ "$r" = 1 ] && return 1
+    [ "$r" = 0 ] && TEM_DECL=1
+    if [ -n "${CEREBRO_DIR:-}" ]; then
+        CAMINHO=$(expandir "$CEREBRO_DIR"); ORIGEM="CEREBRO_DIR"; return 0
+    fi
+    if [ "$TEM_DECL" = 1 ]; then
+        CAMINHO=$(expandir "$DECL_CAMINHO"); ORIGEM=".project/cerebro.json"; return 0
+    fi
+    return 2
+}
+
+# id gravado no próprio cérebro (shared/cerebro.json); vazio se não houver.
+id_do_cerebro() {
+    local arq="$CAMINHO/shared/cerebro.json"
+    [ -f "$arq" ] && campo "$arq" id
+}
+
+sub_caminho() {
+    resolver; local r=$?
+    [ "$r" = 1 ] && return 1
+    if [ "$r" = 2 ]; then erro "nenhum cérebro nesta máquina (sem CEREBRO_DIR e sem .project/cerebro.json)."; return 2; fi
+    if [ ! -d "$CAMINHO" ]; then erro "o cérebro ($ORIGEM) não está nesta máquina: $CAMINHO"; return 2; fi
+    printf '%s\n' "$CAMINHO"
+}
+
+sub_id() {
+    ler_declaracao; local r=$?
+    [ "$r" = 1 ] && return 1
+    if [ "$r" = 0 ]; then printf '%s\n' "$DECL_ID"; return 0; fi
+    # Sem declaração: o id do cérebro que a ordem resolver achar.
+    resolver; r=$?
+    [ "$r" = 1 ] && return 1
+    local id=""; [ "$r" = 0 ] && [ -d "$CAMINHO" ] && id=$(id_do_cerebro)
+    if [ -z "$id" ]; then erro "projeto sem .project/cerebro.json e nenhum cérebro identificado nesta máquina."; return 2; fi
+    printf '%s\n' "$id"
+}
+
+sub_conferir() {
+    resolver; local r=$?
+    [ "$r" = 1 ] && return 1
+    if [ "$r" = 2 ]; then echo "sem cérebro nesta máquina: não grave memória (nem CEREBRO_DIR, nem .project/cerebro.json)." >&2; return 2; fi
+    if [ ! -d "$CAMINHO" ]; then echo "sem cérebro nesta máquina: $CAMINHO ($ORIGEM) não existe. Não grave memória." >&2; return 2; fi
+    local id; id=$(id_do_cerebro)
+    if [ "$TEM_DECL" = 0 ]; then
+        # Falha fechada: sem declaração não há com o que comparar o id (o CEREBRO_DIR aponta uma
+        # pasta, não diz a quem o projeto pertence). Ler pode; gravar, não.
+        echo "SEM DECLARAÇÃO: o projeto não declara o cérebro (.project/cerebro.json); o cérebro achado é \"${id:-sem id}\" em $CAMINHO ($ORIGEM). Não grave memória até declarar: {\"versao\":1,\"id\":\"<id>\",\"caminho\":\"~/<pasta>\"}." >&2
+        return 3
+    fi
+    if [ -z "$id" ]; then
+        echo "ERRO: $CAMINHO ($ORIGEM) não tem shared/cerebro.json com \"id\"; não dá para confirmar que é o cérebro \"$DECL_ID\". Não grave memória deste projeto ali." >&2
+        return 1
+    fi
+    if [ "$id" != "$DECL_ID" ]; then
+        echo "ERRO: o projeto pertence ao cérebro \"$DECL_ID\" (.project/cerebro.json), mas $CAMINHO ($ORIGEM) é o cérebro \"$id\". Não grave memória deste projeto ali." >&2
+        return 1
+    fi
+    echo "ok: cérebro $id em $CAMINHO ($ORIGEM)."
+}
+
+case "${1:-}" in
+    caminho)  sub_caminho ;;
+    id)       sub_id ;;
+    conferir) sub_conferir ;;
+    *) echo "uso: .kit/bin/cerebro caminho|id|conferir" >&2; exit 2 ;;
+esac

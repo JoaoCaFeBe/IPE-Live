@@ -1,0 +1,25 @@
+#!/bin/bash
+# pre-push do kit mínimo: recusa o envio se algum commit novo traz segredo.
+# O git passa $1 = nome do remoto (ou a URL) e, no stdin: <ref local> <sha local> <ref remota> <sha remota>.
+set -uo pipefail
+RAIZ=$(git rev-parse --show-toplevel) || exit 1
+# Commits já neste remoto não são conferidos de novo; os que só existem em OUTRO remoto, sim.
+if [ -n "${1:-}" ] && git remote get-url -- "$1" >/dev/null 2>&1; then
+    JA=(--not "--remotes=$1/*")
+else
+    JA=(--not --remotes)
+fi
+LISTA=$(mktemp "${TMPDIR:-/tmp}/kit-prepush.XXXXXX") || exit 1
+trap 'rm -f "$LISTA"' EXIT
+while read -r _lref lsha _rref rsha; do
+    [ -n "${lsha:-}" ] || continue
+    case "$lsha" in *[!0]*) ;; *) continue ;; esac   # apagando a ref remota: nada a conferir
+    case "$rsha" in *[!0]*) conhecido=1 ;; *) conhecido=0 ;; esac
+    if [ "$conhecido" = 1 ] && git cat-file -e "$rsha^{commit}" 2>/dev/null; then
+        git rev-list "$lsha" "^$rsha" "${JA[@]}" >> "$LISTA" || exit 1
+    else
+        git rev-list "$lsha" "${JA[@]}" >> "$LISTA" || exit 1
+    fi
+done
+[ -s "$LISTA" ] || exit 0
+sort -u "$LISTA" | "$RAIZ/.kit/bin/checar-segredos.sh" -
