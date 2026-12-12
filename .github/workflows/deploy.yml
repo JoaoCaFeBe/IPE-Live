@@ -1,0 +1,137 @@
+# Deploy de PRODUÇÃO depois do merge na main (pedido do João, 11/12/2026).
+#
+# Desligado por padrão: só roda no repositório que tiver a variável
+# DEPLOY_PRODUCAO = sim e o ambiente `producao` (liberado só para a main) com os
+# segredos DEPLOY_SSH_CHAVE e DEPLOY_SSH_HOSTS. Sem isso, o job nem começa.
+#
+# O que este job faz é pouco de propósito: entra por SSH no servidor com uma
+# chave de comando forçado (usuário deploy-gh), uma chave por repositório, com
+# o repositório fixo no servidor; ela só chama /usr/local/sbin/deploy-laravel. Toda a regra mora lá (.github/deploy/):
+# só a atualização (git fetch), dependências só se o composer.json mudou,
+# backup do banco antes de commit com migration, volta sozinho se o site cair.
+#
+# Roda nos runners CONFIÁVEIS da kvm2 (usuário runner-conf, onde código de PR
+# nunca roda); a trava deles aceita este arquivo só na versão da main.
+#
+# Voltar ao deploy anterior: Actions → Deploy → Run workflow → acao = voltar.
+# Desligar tudo: apagar a variável DEPLOY_PRODUCAO (o cron antigo volta a valer
+# quando o checkout voltar para a main: ver deploy-laravel).
+name: Deploy
+
+# Por que a agenda: o auto-merge.yml faz o merge com o GITHUB_TOKEN, e eventos
+# desse token (push, PR fechado) não disparam workflow (achado do Codex no
+# Metha#10; conferido: merges automáticos do template não geraram Deploy).
+# De 10 em 10 minutos o job "mudou" compara a ponta da main com o commit do
+# último deploy registrado no ambiente producao (qualquer resultado: um deploy
+# que voltou não é repetido até a main mudar de novo) e só então chama o
+# deploy. O push cobre o merge feito à mão, na hora. Publica sempre a ponta
+# da main, então um run atrasado nunca leva ao ar um commit velho.
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "3-59/10 * * * *"
+  workflow_dispatch:
+    inputs:
+      acao:
+        description: "publicar (o último commit da main) ou voltar (desfaz o último deploy)"
+        type: choice
+        options: [publicar, voltar, estado]
+        default: estado
+
+permissions:
+  contents: read
+
+jobs:
+  mudou:
+    if: ${{ vars.DEPLOY_PRODUCAO == 'sim' && github.event_name != 'workflow_dispatch' && github.ref == 'refs/heads/main' }}
+    runs-on: kvm2-confiavel
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      deployments: read
+    outputs:
+      sha: ${{ steps.ver.outputs.sha }}
+    steps:
+      - name: A main mudou desde o último deploy?
+        id: ver
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          ponta=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          [[ "$ponta" =~ ^[0-9a-f]{40}$ ]] || { echo "ponta da main inválida"; exit 1; }
+          ultimo=$(gh api "repos/$GITHUB_REPOSITORY/deployments?environment=producao&per_page=1" --jq '.[0].sha // ""')
+          if [ "$ponta" = "$ultimo" ]; then
+            echo "main em ${ponta:0:8}, igual ao último deploy: nada a fazer"
+          else
+            echo "main em ${ponta:0:8}; último deploy ${ultimo:0:8}: publicar"
+            echo "sha=$ponta" >> "$GITHUB_OUTPUT"
+          fi
+
+  deploy:
+    needs: [mudou]
+    # No disparo manual o "mudou" é pulado; no push/agenda, só se ele achou mudança.
+    if: >-
+      ${{ !cancelled() && vars.DEPLOY_PRODUCAO == 'sim' && github.ref == 'refs/heads/main'
+          && ((github.event_name == 'workflow_dispatch' && inputs.acao != 'estado') || needs.mudou.outputs.sha != '') }}
+    runs-on: kvm2-confiavel
+    timeout-minutes: 30
+    environment: producao
+    # Um por vez, sem cancelar o que está no meio. No job (run que não publica
+    # não entra na fila) e separado por ação: um publicar pendente não cancela
+    # um voltar (revisão do PR 29). O servidor ainda trava por site.
+    concurrency:
+      group: deploy-producao-${{ github.event_name == 'workflow_dispatch' && inputs.acao || 'publicar' }}
+      cancel-in-progress: false
+    steps:
+      - name: Publicar no servidor
+        env:
+          CHAVE: ${{ secrets.DEPLOY_SSH_CHAVE }}
+          HOSTS: ${{ secrets.DEPLOY_SSH_HOSTS }}
+          DESTINO: ${{ vars.DEPLOY_SSH_DESTINO || 'deploy-gh@72.61.50.132' }}
+          ACAO: ${{ github.event_name == 'workflow_dispatch' && inputs.acao || 'publicar' }}
+          SHA: ${{ needs.mudou.outputs.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          [ -n "$CHAVE" ] && [ -n "$HOSTS" ] || { echo "::error::Faltam os segredos DEPLOY_SSH_CHAVE/DEPLOY_SSH_HOSTS no ambiente producao."; exit 1; }
+          d=$(mktemp -d); trap 'rm -rf "$d"' EXIT
+          printf '%s\n' "$CHAVE" > "$d/chave"; chmod 600 "$d/chave"
+          printf '%s\n' "$HOSTS" > "$d/hosts"
+          # A chave deste repositório só alcança o site dele (repo fixo no servidor).
+          args="$ACAO"; [ "$ACAO" = publicar ] && args="$args $SHA"
+          ssh -n -F /dev/null -i "$d/chave" -o IdentitiesOnly=yes -o IdentityAgent=none \
+              -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$d/hosts" \
+              -o ConnectTimeout=20 -o ServerAliveInterval=30 \
+              "$DESTINO" "$args"
+
+  estado:
+    # Só leitura: usa os segredos do ambiente sem criar registro de deployment.
+    # O job "mudou" compara a main com o último deployment; um "estado" que
+    # registrasse um faria a agenda pular uma publicação (achado do Codex no PR 29).
+    if: ${{ vars.DEPLOY_PRODUCAO == 'sim' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.acao == 'estado' }}
+    runs-on: kvm2-confiavel
+    timeout-minutes: 5
+    environment:
+      name: producao
+      deployment: false
+    steps:
+      - name: Estado no servidor
+        env:
+          CHAVE: ${{ secrets.DEPLOY_SSH_CHAVE }}
+          HOSTS: ${{ secrets.DEPLOY_SSH_HOSTS }}
+          DESTINO: ${{ vars.DEPLOY_SSH_DESTINO || 'deploy-gh@72.61.50.132' }}
+          ACAO: estado
+          SHA: ''
+        run: |
+          set -euo pipefail
+          [ -n "$CHAVE" ] && [ -n "$HOSTS" ] || { echo "::error::Faltam os segredos DEPLOY_SSH_CHAVE/DEPLOY_SSH_HOSTS no ambiente producao."; exit 1; }
+          d=$(mktemp -d); trap 'rm -rf "$d"' EXIT
+          printf '%s\n' "$CHAVE" > "$d/chave"; chmod 600 "$d/chave"
+          printf '%s\n' "$HOSTS" > "$d/hosts"
+          # A chave deste repositório só alcança o site dele (repo fixo no servidor).
+          args="$ACAO"; [ "$ACAO" = publicar ] && args="$args $SHA"
+          ssh -n -F /dev/null -i "$d/chave" -o IdentitiesOnly=yes -o IdentityAgent=none \
+              -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$d/hosts" \
+              -o ConnectTimeout=20 -o ServerAliveInterval=30 \
+              "$DESTINO" "$args"
