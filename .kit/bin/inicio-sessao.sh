@@ -53,7 +53,11 @@ case "$rc" in
 esac
 
 echo "Kit mínimo $(cat .kit/VERSAO 2>/dev/null || echo '?') — projeto \"$projeto\"."
-echo "- Instruções: AGENTS.md (todos os agentes) e .project/INSTRUCOES.md (deste projeto)."
+if [ -f CLAUDE.md ]; then
+    echo "- Instruções: AGENTS.md (todos os agentes) e .project/INSTRUCOES.md (deste projeto)."
+else
+    echo "- Instruções: este projeto não tem CLAUDE.md; LEIA o AGENTS.md inteiro agora (governança única) e o .project/INSTRUCOES.md."
+fi
 echo "- Cérebro: \"${id:-não declarado}\"; $estado"
 echo "- Memórias: antes de agir num assunto, buscar_memoria(consulta, escopo=\"projeto/$projeto\") e ler_memoria; grave aprendizado durável com registrar_memoria."
 echo "- Segredos: o pre-push recusa commit com chave, token ou .env. Nunca use --no-verify."
