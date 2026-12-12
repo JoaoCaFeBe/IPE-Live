@@ -18,7 +18,8 @@ trap 'rm -rf "$TMP"' EXIT
 
 # tipo<TAB>regex estendida (grep -E), aplicada só ao CONTEÚDO da linha adicionada. Formatos com
 # prefixo próprio e fronteira à esquerda: quase sem falso positivo. A última pega atribuição com
-# nome de segredo e valor longo literal (FOO_TOKEN=abc...); valor lido do ambiente não casa.
+# nome de segredo (sem diferenciar maiúsculas) e valor literal: entre aspas com 16+ caracteres
+# ou solto com 24+, mesmo com comentário depois (FOO_TOKEN=abc... # prod). Valor lido do ambiente não casa.
 PADROES=''
 IFS= read -r -d '' PADROES <<'FIM_PADROES'
 chave privada	-----BEGIN ([A-Z]+ )?PRIVATE KEY-----
@@ -30,7 +31,7 @@ token Slack	(^|[^A-Za-z0-9_-])xox[abprs]-[A-Za-z0-9-]{10,}
 chave Google	(^|[^A-Za-z0-9_-])AIza[0-9A-Za-z_-]{35}
 chave do cérebro MCP	(^|[^A-Za-z0-9_-])cmcp_[A-Za-z0-9_-]{30,}
 token Telegram	(^|[^0-9])[0-9]{8,10}:AA[A-Za-z0-9_-]{33}
-atribuição de segredo	(^|[^A-Za-z0-9_])[A-Za-z0-9_]*(TOKEN|SECRET|PASSWORD|PASSWD|API_?KEY|PRIVATE_KEY|ACCESS_KEY)[A-Za-z0-9_]*["']?[[:space:]]*[:=][[:space:]]*["']?[A-Za-z0-9_+=-]{24,}["']?[[:space:]]*[,;]?[[:space:]]*$
+atribuição de segredo	(^|[^a-z0-9_-])[a-z0-9_-]*(token|secret|password|passwd|pwd|api[_-]?key|private[_-]?key|access[_-]?key)[a-z0-9_-]*["'`]?[[:space:]]*(:|=|:=|=>)[[:space:]]*(["'`][^"'`[:space:]|:,$/{%][^"'`[:space:]|:,]{15,}["'`]|[a-z0-9_+=-][a-z0-9_+=/-]{23,})
 FIM_PADROES
 
 isento() {  # $1 caminho
@@ -85,7 +86,8 @@ conferir_commit() {  # $1 sha → imprime achados "sha8  arquivo  (tipo)"
     cut -f1 "$TMP/linhas" > "$TMP/arquivos"; cut -f2- "$TMP/linhas" > "$TMP/conteudo"
     while IFS='	' read -r t re; do
         [ -n "$re" ] || continue
-        LC_ALL=C grep -a -n -E -- "$re" "$TMP/conteudo" > "$TMP/casou"; [ $? -le 1 ] || return 2
+        case "$t" in "atribuição de segredo") op=-i ;; *) op= ;; esac
+        LC_ALL=C grep -a -n -E $op -- "$re" "$TMP/conteudo" > "$TMP/casou"; [ $? -le 1 ] || return 2
         cut -d: -f1 "$TMP/casou" | awk 'NR == FNR { q[$1] = 1; next } (FNR in q)' - "$TMP/arquivos" \
             | sort -u | while IFS= read -r f; do
             isento "$f" || echo "  ${c:0:8}  $f  ($t)"
