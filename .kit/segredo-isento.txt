@@ -1,0 +1,1 @@
+# Um glob de caminho por linha: arquivos de exemplo/teste que o pre-push não confere.
